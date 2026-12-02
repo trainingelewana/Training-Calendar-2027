@@ -576,7 +576,7 @@
 
 .registration-summary{font-size:11px;line-height:1.45;color:var(--text-secondary);margin:5px 0;overflow-wrap:anywhere}.registration-summary strong{font-size:inherit;color:inherit}
 .session-code{display:block;font-size:11px;font-weight:700;color:var(--text-secondary);overflow-wrap:anywhere;margin:0 0 4px;letter-spacing:.02em}
-#fSessionId{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary)}
+#fSessionId,#fKeyword{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--text-primary)}
 </style>
 
 <div class="wrap">
@@ -615,6 +615,7 @@
     </div>
     <div class="filter-field"><label for="fMonth">Month</label><select id="fMonth"><option value="">All months</option><option value="0">January</option><option value="1">February</option><option value="2">March</option><option value="3">April</option><option value="4">May</option><option value="5">June</option><option value="6">July</option><option value="7">August</option><option value="8">September</option><option value="9">October</option><option value="10">November</option><option value="11">December</option></select></div>
     <div class="filter-field"><label for="fSessionId">Session code</label><input id="fSessionId" type="search" placeholder="e.g. SSTZ - 007" autocomplete="off"></div>
+    <div class="filter-field"><label for="fKeyword">Keyword</label><input id="fKeyword" type="search" placeholder="e.g. first aid, OSHA, lifeguard" autocomplete="off" aria-label="Search trainings by keyword"></div>
     <details class="calendar-more-filters"><summary>More filters</summary><div class="calendar-more-grid">
     <div class="filter-field">
       <label for="fCountry">Country</label>
@@ -1105,12 +1106,35 @@
   }
   var SELECTED_MONTH = "";
   var SESSION_QUERY = "";
+  // ---------- keyword search ----------
+  // Every typed word must appear somewhere in the session's text (property, department, category,
+  // training name, session code, dates, trainer, status, notes) -- any order, upper/lower case ignored.
+  var KEYWORD_TERMS = [];
+  var KEYWORD_ALIASES = { osha:["osha","occupational safety","occupational health","noshc"], wfa:["wfa","wilderness first aid"], ems:["ems","environmental management","sustainability"] };
+  var KEYWORD_MONTHS = ["january","february","march","april","may","june","july","august","september","october","november","december"];
+  function kwNorm(s){ return String(s==null?"":s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/&/g," and ").replace(/[\u2010-\u2015\u2212\-_\/,:;()\[\]]+/g," ").replace(/\s+/g," ").trim(); }
+  function keywordText(r){
+    if(r._kw) return r._kw;
+    var parts = [r.property, r.participatingProperty, r.country, r.department, r.category, r.area, r.id, normalizeSessionCode(r.id), r.trainer, r.status, r.registrationStatus, r.notes];
+    [r.start, r.end].forEach(function(d){ if(d){ parts.push(KEYWORD_MONTHS[d.getUTCMonth()]); try{ parts.push(fmtDate(d)); }catch(e){} } });
+    r._kw = " " + kwNorm(parts.join(" | ")) + " ";
+    return r._kw;
+  }
+  function keywordMatches(r){
+    var hay = keywordText(r);
+    return KEYWORD_TERMS.every(function(t){
+      var alts = KEYWORD_ALIASES[t];
+      if(alts) return alts.some(function(a){ return hay.indexOf(a) !== -1; });
+      return hay.indexOf(t) !== -1;
+    });
+  }
   function normalizeSessionCode(value){return String(value||"").replace(/[\s\-\u2010-\u2015\u2212:]+/g,"").toUpperCase();}
   function displaySessionCode(value){return String(value||"").replace(/\s*([:\-\u2010-\u2015\u2212])\s*/g,function(_,sep){return " "+(sep===":"?":":"-")+" ";}).trim();}
   function sessionCodeLabel(r){return r.id ? '<span class="session-code">'+esc(displaySessionCode(r.id))+'</span>' : "";}
 
   function matchesFilters(r, excludeKey){
     if(SESSION_QUERY)return normalizeSessionCode(r.id).indexOf(SESSION_QUERY)!==-1;
+    if(KEYWORD_TERMS.length && !keywordMatches(r)) return false;
     if(SELECTED_MONTH!=="" && (!r.start || r.start.getMonth()!==Number(SELECTED_MONTH))) return false;
     for(var i=0;i<FILTER_FIELDS.length;i++){
       var f = FILTER_FIELDS[i];
@@ -1168,12 +1192,19 @@
 
   function renderFilterSummary(total, shown){
     var el = document.getElementById("filterSummary");
-    var anyActive = !!SESSION_QUERY || SELECTED_MONTH!=="" || FILTER_FIELDS.some(function(f){ return FILTERS[f.key]; });
+    var anyActive = !!SESSION_QUERY || KEYWORD_TERMS.length>0 || SELECTED_MONTH!=="" || FILTER_FIELDS.some(function(f){ return FILTERS[f.key]; });
     el.textContent = anyActive ? ("Showing " + shown + " of " + total + " sessions") : "";
   }
 
   function setupFilters(){
     document.getElementById("fSessionId").addEventListener("input",function(e){SESSION_QUERY=normalizeSessionCode(e.target.value);if(SESSION_QUERY){FILTER_FIELDS.forEach(function(f){FILTERS[f.key]="";});SELECTED_MONTH="";document.getElementById("fMonth").value="";}render(lastAllRows,lastMeta);});
+    (function(){
+      var kwBox = document.getElementById("fKeyword"), kwTimer = null;
+      kwBox.addEventListener("input", function(){
+        clearTimeout(kwTimer);
+        kwTimer = setTimeout(function(){ KEYWORD_TERMS = kwNorm(kwBox.value).split(" ").filter(Boolean); render(lastAllRows, lastMeta); }, 150);
+      });
+    })();
     document.getElementById("fMonth").addEventListener("change",function(e){SELECTED_MONTH=e.target.value;render(lastAllRows,lastMeta);});
     FILTER_FIELDS.forEach(function(f){
       document.getElementById(f.id).addEventListener("change", function(e){
@@ -1183,7 +1214,7 @@
     });
     document.getElementById("clearFiltersBtn").addEventListener("click", function(){
       FILTER_FIELDS.forEach(function(f){ FILTERS[f.key] = ""; });
-      SELECTED_MONTH=""; document.getElementById("fMonth").value=""; SESSION_QUERY=""; document.getElementById("fSessionId").value="";
+      SELECTED_MONTH=""; document.getElementById("fMonth").value=""; SESSION_QUERY=""; document.getElementById("fSessionId").value=""; KEYWORD_TERMS=[]; document.getElementById("fKeyword").value="";
       render(lastAllRows, lastMeta);
     });
   }
