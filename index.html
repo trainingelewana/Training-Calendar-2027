@@ -200,6 +200,9 @@
   .upcoming-row .u-date span{ display:block; font-size:11px; font-weight:600; color:var(--muted); text-transform:uppercase; }
   .upcoming-row .u-main{ min-width:0; }
   .upcoming-row .u-title{ font-size:13.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .upcoming-row .u-desc{ font-size:12px; color:var(--text-secondary); line-height:1.45; margin-top:2px; }
+  .training-session-card .session-desc{ font-size:.84rem; color:var(--text-secondary); line-height:1.5; margin:4px 0 2px; }
+  td .cell-desc{ font-size:11.5px; color:var(--text-secondary); line-height:1.4; margin-top:3px; font-weight:400; }
   .upcoming-row .u-sub{ font-size:12px; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
   @media (max-width:640px){
     .upcoming-row{ grid-template-columns: 1fr auto; grid-template-areas: "date status" "main main" "action action"; row-gap:6px; }
@@ -787,7 +790,7 @@
   </section>
 
   <footer>
-    <p><strong>Data source:</strong> Group Training &amp; Development Master Training Log 2027</p>
+    <p><strong>Data source:</strong> Group Learning &amp; Capability Development Master Training Log 2027</p>
     <p><strong>Framework:</strong> Group Learning &amp; Capability Development Policy (effective 11 Mar 2026) and SOP GEN PROP-004 (v01, 11 Mar 2026)</p>
     <p><strong>Dashboard refresh:</strong> Live data refresh approximately every 5 minutes</p>
   </footer>
@@ -1010,6 +1013,15 @@
     return "";
   }
 
+  function findDescription(r){
+    var keys = Object.keys(r);
+    for(var i=0;i<keys.length;i++){
+      if(/^\s*description\b/i.test(keys[i])) return String(r[keys[i]] == null ? "" : r[keys[i]]).trim();
+    }
+    return "";
+  }
+  function shortText(s, n){ s = String(s || ""); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : s; }
+
   function normalize(rows){
     // Note: rows without a parseable date are kept (shown as "Date TBC" in
     // KPIs and the session table) rather than dropped here — only the
@@ -1028,6 +1040,9 @@
         department: r["Department"] || "",
         category: r["Category"] || "",
         area: r["Training Area"] || "",
+        // "Description" column (added Dec 2026, end of the Training Log). Matched
+        // loosely so a trailing space or note in the header still works.
+        description: findDescription(r),
         participatingProperty: r["Participating Property"] || "",
         start: start,
         end: end,
@@ -1115,7 +1130,7 @@
   function kwNorm(s){ return String(s==null?"":s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/&/g," and ").replace(/[\u2010-\u2015\u2212\-_\/,:;()\[\]]+/g," ").replace(/\s+/g," ").trim(); }
   function keywordText(r){
     if(r._kw) return r._kw;
-    var parts = [r.property, r.participatingProperty, r.country, r.department, r.category, r.area, r.id, normalizeSessionCode(r.id), r.trainer, r.status, r.registrationStatus, r.notes];
+    var parts = [r.property, r.participatingProperty, r.country, r.department, r.category, r.area, r.id, normalizeSessionCode(r.id), r.trainer, r.status, r.registrationStatus, r.notes, r.description];
     [r.start, r.end].forEach(function(d){ if(d){ parts.push(KEYWORD_MONTHS[d.getUTCMonth()]); try{ parts.push(fmtDate(d)); }catch(e){} } });
     r._kw = " " + kwNorm(parts.join(" | ")) + " ";
     return r._kw;
@@ -1350,6 +1365,7 @@
     var foodSafety=/food\\s*safety|food\\s*hygiene|haccp/i.test(String(r.area||"")+" "+String(r.category||""));
     var sustainability=/\bEMS\b|environmental management|sustainability/i.test(String(r.area||"")+" "+String(r.category||""));
     return '<article class="training-session-card'+(foodSafety?' food-safety-compliance-tile':preOpening?' preopening-training-tile':sustainability?' sustainability-training-tile':'')+'">'+sessionCodeLabel(r)+'<div class="session-meta">'+esc(dateText)+'</div><strong>'+esc(r.area||r.category||"Training session")+'</strong>'+
+      (r.description ? '<div class="session-desc">'+esc(shortText(r.description,220))+'</div>' : '')+
       '<div class="session-meta">'+esc(r.property||"")+" · "+esc(r.department||"")+
       (r.participatingProperty ? " · Participants: "+esc(r.participatingProperty) : "")+'</div>'+
       registrationSummary(r)+'<div class="training-session-bottom"><span class="status-pill '+esc(String(r.status||"").toLowerCase())+'">'+esc(r.status||"Not specified")+'</span>'+
@@ -1510,6 +1526,7 @@
       return '<div class="upcoming-row">' +
         '<div class="u-date">' + esc(fmtDate(r.start)).split(" ").join("<br>") + '</div>' +
         '<div class="u-main">'+sessionCodeLabel(r)+'<div class="u-title">' + esc(r.area || r.category) + '</div>' +
+        (r.description ? '<div class="u-desc">' + esc(shortText(r.description, 160)) + '</div>' : '') +
         '<div class="u-sub">' + esc(r.property) + (r.participatingProperty ? " · " + esc(r.participatingProperty) : "") + '</div>'+registrationSummary(r)+'</div>' +
         '<div class="u-status"><span class="status-pill ' + esc(statusClass) + '">' + esc(r.status) + '</span></div>' +
         '<div class="u-action">' + (action ? '<a class="btn btn-small" href="' + esc(action.href) + '" target="_blank" rel="noopener">' + esc(action.label) + ' &#8599;</a>' : '<span class="muted-cell">&mdash;</span>') + '</div>' +
@@ -1681,6 +1698,7 @@
       if(!p.segments[key]) p.segments[key] = {start:r.start, end:r.end, areas:[], ids:[], categories:{}, statuses:{}, openToAll:false, trainers:[], participants:[], attendeesPlanned:0, unresolvedConflict:false, tdConfirmed:false};
       var seg = p.segments[key];
       seg.areas.push(r.area || r.category);
+      if(r.description) (seg.descriptions = seg.descriptions || []).push(r.description);
       if(r.id)seg.ids.push(r.id);
       seg.categories[r.category] = true;
       seg.statuses[r.status || "Planned"] = true;
@@ -1781,6 +1799,7 @@
             "Trainer: " + esc(uniqueTrainers.join(", ") || "TBC") + "<br>" +
             "Status: " + esc(statusLabel) + "<br>" +
             "Planned participants: " + esc(s.attendeesPlanned || "—") +
+            (s.descriptions && s.descriptions.length ? "<br>" + esc(shortText(uniqList(s.descriptions).join(" / "), 180)) : "") +
             (s.unresolvedConflict ? "<br>⚠ Pending T&D review" : "");
           var barHtml = '<div class="bar '+statusCls+'" data-tt="'+label+'" data-idx="'+idx+'" style="left:'+left+'%;width:'+width+'%;background-color:var('+colorVar+')"></div>';
           // The training name is printed beside the bar itself (not just in the
@@ -1949,7 +1968,7 @@
         '<td'+(propTitle?' title="'+esc(propTitle)+'"':'')+'>'+(r.unresolvedConflict?'<span aria-hidden="true">⚠️ </span>':'')+esc(r.property)+tdBadge+'</td>'+
         '<td'+sameDept+'>'+(r.department ? esc(r.department) : '<span class="muted-cell">&mdash;</span>')+'</td>'+
         '<td'+sameCat+'><span class="tag"><span class="cat-swatch" style="background:var('+colorVar+')"></span>'+esc(r.category)+'</span></td>'+
-        '<td>'+sessionCodeLabel(r)+esc(r.area)+'</td>'+
+        '<td>'+sessionCodeLabel(r)+esc(r.area)+(r.description?'<div class="cell-desc">'+esc(shortText(r.description,140))+'</div>':'')+'</td>'+
         '<td>'+(r.start ? esc(dateStr) : dateStr)+'</td>'+
         '<td>'+(r.trainer ? esc(r.trainer) : '<span class="muted-cell">TBC</span>')+'</td>'+
         '<td class="num">'+attendance+'</td>'+
