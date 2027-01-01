@@ -102,8 +102,10 @@
     display:inline-flex; align-items:center; gap:20px; padding:12px 22px; border-radius:10px;
     background:transparent;
   }
-  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .brand-lockup{ background:#fbfaf7; } }
-  :root[data-theme="dark"] .brand-lockup{ background:#fbfaf7; }
+  /* Night: no white box behind the logos; the dark Explorer logo is shown in light ink. */
+  :root[data-theme="dark"] .brand-lockup{ background:transparent; }
+  :root[data-theme="dark"] .brand-logo-explorer{ filter:brightness(0) invert(.94); }
+  :root[data-theme="dark"] .brand-divider{ background:rgba(242,238,230,.28); }
   .brand-divider{ width:1px; align-self:stretch; background:rgba(46,43,40,0.16); }
   .brand-logo{ height:52px; width:auto; display:block; flex-shrink:0; }
   .brand-logo-explorer{ height:44px; }
